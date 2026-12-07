@@ -4,7 +4,15 @@ The shared GitHub files of the Root Native org:
 
 - the org bot, a GitHub Actions workflow that checks issues and pull
   requests in each repository;
-- the default issue forms of the org.
+- the default issue forms of the org;
+- the org profile, [profile/README.md](profile/README.md), which GitHub
+  shows on [github.com/rootnative](https://github.com/rootnative).
+
+The profile is a copy of the README of
+[rootnative.github.io](https://github.com/rootnative/rootnative.github.io).
+Only the asset URLs differ: here they are absolute, because a README here
+can't reach the assets of that repo. When you change one copy, change the
+other.
 
 ## What the bot does
 
