@@ -1,0 +1,7 @@
+node_modules
+coverage
+pnpm-lock.yaml
+
+# Markdown is written by hand, not formatted. Prettier pads each cell of a
+# table to the widest row, and the README tables have long cells.
+*.md

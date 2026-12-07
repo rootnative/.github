@@ -1,0 +1,23 @@
+{
+  "name": "rootnative-github",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The Root Native org bot. It checks the issues and pull requests of each repository.",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "prettier": "^3.10.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

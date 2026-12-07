@@ -1,0 +1,67 @@
+name: Triage
+
+# Each repository calls this workflow from its own
+# `.github/workflows/triage.yml`. The README has that caller.
+on:
+  workflow_call:
+    inputs:
+      client-id:
+        description: The Client ID of the bot's GitHub App.
+        type: string
+        required: true
+      bot-ref:
+        description: The branch of the bot to run. Set it with the same branch in `uses:` to test a change.
+        type: string
+        default: main
+    secrets:
+      private-key:
+        description: The private key of the bot's GitHub App.
+        required: true
+
+# The bot writes with the App token, not with this one.
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    name: Triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A new event cancels the run of an older one on the same ticket. The new
+    # run reads the current state of the ticket, so it does all the work.
+    concurrency:
+      group: triage-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # Without `repository`, checkout takes the caller's repository, which
+      # holds no bot. Don't check out the PR here: on pull_request_target the
+      # job has secrets, and the bot reads the PR through the API only.
+      - name: Checkout the bot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rootnative/.github
+          ref: ${{ inputs.bot-ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Create the App token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.private-key }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Triage
+        run: node bot/main.ts
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_CLIENT_ID: ${{ inputs.client-id }}
+          BOT_APP_SLUG: ${{ steps.token.outputs.app-slug }}

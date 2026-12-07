@@ -1,0 +1,171 @@
+# rootnative/.github
+
+The shared GitHub files of the Root Native org. Today it holds the org bot:
+a GitHub Actions workflow that checks issues and pull requests in each
+repository.
+
+## What the bot does
+
+When an issue or a PR opens, changes, or reopens, the bot runs its checks.
+
+Issue checks read the fields of an issue form. A check that finds no field
+of its own does nothing.
+
+| Check | Fails when | Label |
+| --- | --- | --- |
+| Repro | The repro field has no link to `snack.expo.dev` or `github.com` | `needs-repro` |
+| Version | The reported version is older than `latest` on npm | `outdated-version` |
+| Expo SDK | The reported Expo SDK is outside the supported band | `unsupported-sdk` |
+
+PR checks:
+
+| Check | Fails when |
+| --- | --- |
+| Title | The title isn't a Conventional Commit, for example `fix(cli): read the config` |
+| Workflows | A changed workflow has a `uses:` without a full commit SHA and a tag comment, or a job with no `permissions` |
+| Private files | The PR adds or changes a `CLAUDE.md`, a `.claude/` folder, or a `RELEASING.md` |
+
+The workflow rules allow `./` actions, and `rootnative/*@main` for the
+reusable workflows of the org. A job that calls an org workflow needs no
+`permissions` of its own, because the called workflow sets them.
+
+What the bot changes:
+
+- **Labels.** It adds the label of each failed check, and removes it when the
+  check passes. It also adds labels from issue form dropdowns, from changed
+  paths, and from the PR title type. It never removes those.
+- **One comment.** While all checks pass, it posts nothing. At the first
+  failure, it posts one comment. Later runs edit that comment, and it says
+  "All checks pass" after a fix.
+- **A red check on PRs.** A failed PR check fails the job. An issue check
+  never does.
+
+## Set up the org (one time)
+
+1. Create a GitHub App in **Settings → Developer settings → GitHub Apps** of
+   the org:
+   - Name: Root Native Bot. Comments show the slug, `rootnative-bot[bot]`.
+   - Webhook: clear **Active**. The bot gets its events from Actions.
+   - Repository permissions: **Contents** read-only, **Issues** read and
+     write, **Pull requests** read and write.
+   - Where it can be installed: only on this account.
+2. On the App page, copy the **Client ID**, and generate a private key.
+3. Install the App on the org, for all repositories.
+4. In **Settings → Secrets and variables → Actions** of the org, add:
+   - the variable `BOT_CLIENT_ID`, with the Client ID;
+   - the secret `BOT_PRIVATE_KEY`, with the full text of the `.pem` file.
+
+On GitHub Free, a private repository can't read org secrets and variables.
+Add `BOT_CLIENT_ID` and `BOT_PRIVATE_KEY` to that repository itself.
+
+You can rename the App later. The bot finds its own comment by the Client ID
+or the slug, not by the name.
+
+## Add the bot to a repository
+
+Add `.github/workflows/triage.yml`:
+
+```yaml
+name: Triage
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    uses: rootnative/.github/.github/workflows/triage.yml@main
+    with:
+      client-id: ${{ vars.BOT_CLIENT_ID }}
+    secrets:
+      private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+```
+
+Don't add `labeled` to the event types. Events from an App token start
+workflows, so each label that the bot adds would start the bot again.
+
+`pull_request_target` runs the workflow of the target repository, not the
+one in the PR, and it gets secrets, also for a PR from a fork. That is safe here, because the bot never checks
+out or runs PR code. It reads the title, the file list, and the workflow
+text through the API.
+
+## Configure a repository
+
+The defaults fit the issue forms of the org. A repository with other forms
+or other needs adds `.github/bot.json`. The bot reads it from the default
+branch, so a PR can't change the rules for itself.
+
+Each key turns a check off with `false`, or replaces only the keys that it
+names:
+
+```json
+{
+  "issue": {
+    "repro": { "fields": ["Snack"] },
+    "version": { "package": "@rootnative/components" },
+    "sdk": false,
+    "labels": {
+      "Package": { "@rootnative/core": "core", "@rootnative/components": "components" }
+    }
+  },
+  "pr": {
+    "labels": {
+      "paths": { "packages/components/**": "components" }
+    }
+  }
+}
+```
+
+| Key | Default | What it sets |
+| --- | --- | --- |
+| `issue.repro` | fields `Repro link`, `Snack`; hosts `snack.expo.dev`, `github.com` | The fields that hold the repro link, and the sites it can point to. A subdomain counts. |
+| `issue.version` | fields `Package and version`, `Package version`, `Versions` | The fields that hold the version. The bot finds pairs such as `@rootnative/web 0.0.12`. With `package`, a bare `0.0.12` counts as that package. |
+| `issue.sdk` | fields `Expo SDK`, `Expo SDK version`; `supported` `[58]` | The fields that hold the Expo SDK, and the supported band. |
+| `issue.labels` | `Platform`: iOS → `ios`, Android → `android`, Web → `web` | Field label → dropdown option → label. |
+| `pr.title` | types `feat`, `fix`, `docs`, `chore`, `test`, `release`, `refactor`, `perf`, `ci`, `build`, `revert` | The allowed title types. |
+| `pr.workflows` | `true` | The workflow rules. |
+| `pr.privateFiles` | `**/CLAUDE.md`, `**/.claude/**`, `**/RELEASING.md` | The path globs that a PR can't add or change. |
+| `pr.labels.paths` | none | Path glob → label. |
+| `pr.labels.titleTypes` | `fix` → `bug`, `feat` → `enhancement`, `docs` → `documentation` | Title type → label. |
+
+A typo in a key or a wrong type stops the run with an error, so you see it.
+
+## The Expo SDK band
+
+`SUPPORTED_SDKS` in [bot/config.ts](bot/config.ts) holds the band of the
+org. Change it in the same pass as an SDK move of the libraries.
+
+## Work on the bot
+
+The bot is TypeScript with no runtime dependencies. Node 24 runs the `.ts`
+files directly, so there's no build step.
+
+```sh
+pnpm install
+pnpm run typecheck
+pnpm test
+```
+
+To check the workflow files of a local clone with the same rules:
+
+```sh
+node scripts/lint-workflows.ts ../ui/.github/workflows/*.yml
+```
+
+`BOT_DRY_RUN=1` logs each write in place of the call.
+
+A merge to `main` changes the bot in all repositories at once, because each
+caller uses `@main`. Test a change in a sandbox repository first. Point its
+caller at your branch in two places:
+
+```yaml
+    uses: rootnative/.github/.github/workflows/triage.yml@my-branch
+    with:
+      client-id: ${{ vars.BOT_CLIENT_ID }}
+      bot-ref: my-branch
+```
