@@ -1,0 +1,30 @@
+name: Feature request
+description: An idea for a new feature, or a change to one.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What do you want to do, and what stops you today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. A code sample of the API that you want helps.
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: Optional. The workaround or the other library that you use now.
+
+  - type: input
+    id: package
+    attributes:
+      label: Package
+      description: The Root Native package that the idea is for.
+      placeholder: '@rootnative/inertia'

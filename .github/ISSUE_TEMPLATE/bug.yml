@@ -1,0 +1,81 @@
+name: Bug report
+description: Something doesn't work the way the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Put one bug in each issue, and first look for an open issue about the same bug.
+
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: What happens
+      description: What you see. For a visual problem, add a screenshot or a short video.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expect
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Render ...
+        2. Press ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: input
+    id: repro
+    attributes:
+      label: Repro link
+      description: A link to an [Expo Snack](https://snack.expo.dev) or a small GitHub repository that shows the bug. We use it to reproduce the bug.
+      placeholder: https://snack.expo.dev/@your-name/your-snack
+
+  - type: input
+    id: versions
+    attributes:
+      label: Package and version
+      description: Each Root Native package that you use, with its version.
+      placeholder: '@rootnative/inertia 0.0.30'
+    validations:
+      required: true
+
+  - type: input
+    id: expo-sdk
+    attributes:
+      label: Expo SDK
+      description: The Expo SDK of your app. Leave it empty for an app with no Expo.
+      placeholder: '58'
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Each platform where you see the bug.
+      multiple: true
+      options:
+        - iOS
+        - Android
+        - Web
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Optional. Your OS, your Node.js version, the device or simulator, and anything else that can matter.
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Optional. Errors and warnings from the terminal or the console.
+      render: text

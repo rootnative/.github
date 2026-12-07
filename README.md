@@ -1,8 +1,10 @@
 # rootnative/.github
 
-The shared GitHub files of the Root Native org. Today it holds the org bot:
-a GitHub Actions workflow that checks issues and pull requests in each
-repository.
+The shared GitHub files of the Root Native org:
+
+- the org bot, a GitHub Actions workflow that checks issues and pull
+  requests in each repository;
+- the default issue forms of the org.
 
 ## What the bot does
 
@@ -93,6 +95,22 @@ workflows, so each label that the bot adds would start the bot again.
 one in the PR, and it gets secrets, also for a PR from a fork. That is safe here, because the bot never checks
 out or runs PR code. It reads the title, the file list, and the workflow
 text through the API.
+
+## The default issue forms
+
+GitHub shows the forms in [.github/ISSUE_TEMPLATE/](.github/ISSUE_TEMPLATE/)
+in each repository of the org that has no `.github/ISSUE_TEMPLATE/` folder of
+its own. A repository with its own folder gets none of these files, not even
+`config.yml`.
+
+- **Bug report** has a field for each issue check: `Repro link`, `Package and
+  version`, `Expo SDK` and `Platform`.
+- **Feature request** has no field that the bot reads, so the bot leaves it
+  alone.
+- `config.yml` turns off blank issues and links to the docs.
+
+If you rename a field of the bug form, change the defaults in
+[bot/config.ts](bot/config.ts) too. A test fails when the two don't match.
 
 ## Configure a repository
 
