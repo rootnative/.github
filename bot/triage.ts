@@ -1,7 +1,13 @@
 import type { Check } from './check.ts'
 import { CHECK_LABELS } from './check.ts'
 import type { TicketKind } from './comment.ts'
-import { MARKER, PASS_COMMENT, renderComment } from './comment.ts'
+import {
+  MARKER,
+  PASS_COMMENT,
+  THANKS_MARKER,
+  renderComment,
+  renderThanks,
+} from './comment.ts'
 import type { Config } from './config.ts'
 import { CONFIG_PATH, loadConfig } from './config.ts'
 import { parseForm } from './form.ts'
@@ -13,7 +19,13 @@ import { checkPrivateFiles, checkTitle, pullLabels } from './pull.ts'
 import { WORKFLOW_PATH, lintWorkflow } from './workflow.ts'
 
 export type EventPayload = {
-  issue?: { number: number }
+  action?: string
+  issue?: {
+    number: number
+    state_reason?: string | null
+    author_association?: string
+    user?: { type?: string } | null
+  }
   pull_request?: { number: number; head: { sha: string } }
   repository?: { default_branch: string; owner: { login: string } }
 }
@@ -52,6 +64,9 @@ export async function triage(context: TriageContext): Promise<Outcome> {
   const config = loadConfig(
     await github.getText(CONFIG_PATH, repository.default_branch),
   )
+  if (target.kind === 'issue' && payload.action === 'closed') {
+    return { summary: await thank(context, name, config), failed: false }
+  }
   const ticket = await github.getTicket(target.number)
   if (ticket.state !== 'open') {
     return { summary: `${name} is closed. Nothing to do.`, failed: false }
@@ -202,6 +217,36 @@ async function applyComment(
   if (!failing) return 'none'
   await github.createComment(target.number, body)
   return 'created'
+}
+
+const MAINTAINERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+
+async function thank(
+  context: TriageContext,
+  name: string,
+  config: Config,
+): Promise<string> {
+  const { github } = context
+  const issue = context.payload.issue!
+  const skip = (reason: string) => `${name} is closed. ${reason} No thanks.`
+  if (!config.issue.thanks) return skip('The repo turns the thanks off.')
+  if (issue.state_reason !== 'completed') {
+    return skip('It is not closed as completed.')
+  }
+  const maintainer = MAINTAINERS.has(issue.author_association ?? '')
+  if (maintainer || issue.user?.type === 'Bot') {
+    return skip('A maintainer or a bot opened it.')
+  }
+  const pull = await github.findFixingPull(issue.number)
+  if (pull === null) return skip('No merged PR closed it.')
+  const comments = await github.listComments(issue.number)
+  const thanked = comments.some(
+    (comment) =>
+      comment.body.includes(THANKS_MARKER) && isOwn(comment, context),
+  )
+  if (thanked) return skip('It has the thanks comment already.')
+  await github.createComment(issue.number, renderThanks(pull))
+  return `${name} is closed by #${pull}. Comment: thanks.`
 }
 
 function isOwn(comment: TicketComment, context: TriageContext): boolean {

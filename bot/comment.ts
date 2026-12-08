@@ -7,6 +7,21 @@ export const MARKER = '<!-- rootnative:triage -->'
 export const PASS_COMMENT = `${MARKER}
 All checks pass now. Thanks for the fix!`
 
+// The bot posts the thanks comment one time for each issue. It finds an
+// earlier one by this marker.
+export const THANKS_MARKER = '<!-- rootnative:thanks -->'
+
+export const SHOWCASE_URL = 'https://rootnative.org/showcase'
+
+export function renderThanks(pull: number): string {
+  return [
+    THANKS_MARKER,
+    `Thanks for the report! #${pull} fixes this, and the fix ships in the next release.`,
+    '',
+    `If Root Native helps you, a star on this repository helps other people find it. Does your app use Root Native? You can add it to the [showcase](${SHOWCASE_URL}).`,
+  ].join('\n')
+}
+
 export type TicketKind = 'issue' | 'pr'
 
 export function renderComment(kind: TicketKind, checks: Check[]): string {

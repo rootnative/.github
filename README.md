@@ -50,6 +50,12 @@ What the bot changes:
 - **A red check on PRs.** A failed PR check fails the job. An issue check
   never does.
 
+When a merged PR closes an issue as completed, the bot thanks the reporter in
+one new comment. The comment asks for a star, and links to the
+[showcase](https://rootnative.org/showcase). The bot skips an issue that an
+org member, a collaborator, or a bot opened. It also skips an issue that a
+person closed by hand or with a commit and no PR.
+
 ## Set up the org (one time)
 
 1. Create a GitHub App in **Settings → Developer settings → GitHub Apps** of
@@ -66,6 +72,12 @@ What the bot changes:
 4. In **Settings → Secrets and variables → Actions** of the org, add:
    - the variable `BOT_CLIENT_ID`, with the Client ID;
    - the secret `BOT_PRIVATE_KEY`, with the full text of the `.pem` file.
+5. In **Settings → Actions → Policies** of the org, add a policy that allows
+   `pull_request_target`. GitHub blocks that event on public repositories
+   without one, and the run ends with a `startup_failure` and no jobs.
+   - Enforcement: active.
+   - Workflow path: `.github/workflows/triage.yml`, for all repositories.
+   - Event rule: allow `issues` and `pull_request_target`.
 
 On GitHub Free, a private repository can't read org secrets and variables.
 Add `BOT_CLIENT_ID` and `BOT_PRIVATE_KEY` to that repository itself.
@@ -82,7 +94,7 @@ name: Triage
 
 on:
   issues:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, closed]
   pull_request_target:
     types: [opened, edited, synchronize, reopened]
 
@@ -155,6 +167,7 @@ names:
 | `issue.version` | fields `Package and version`, `Package version`, `Versions` | The fields that hold the version. The bot finds pairs such as `@rootnative/web 0.0.12`. With `package`, a bare `0.0.12` counts as that package. |
 | `issue.sdk` | fields `Expo SDK`, `Expo SDK version`; `supported` `[58]` | The fields that hold the Expo SDK, and the supported band. |
 | `issue.labels` | `Platform`: iOS → `ios`, Android → `android`, Web → `web` | Field label → dropdown option → label. |
+| `issue.thanks` | `true` | The thanks comment after a merged PR closes an issue. |
 | `pr.title` | types `feat`, `fix`, `docs`, `chore`, `test`, `release`, `refactor`, `perf`, `ci`, `build`, `revert` | The allowed title types. |
 | `pr.workflows` | `true` | The workflow rules. |
 | `pr.privateFiles` | `**/CLAUDE.md`, `**/.claude/**`, `**/RELEASING.md` | The path globs that a PR can't add or change. |

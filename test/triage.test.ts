@@ -14,6 +14,7 @@ type State = {
   texts?: Record<string, string>
   comments?: TicketComment[]
   labels?: string[]
+  fixingPull?: number
 }
 
 function fakeGitHub(state: State) {
@@ -54,6 +55,7 @@ function fakeGitHub(state: State) {
       calls.push(`remove ${label}`)
       state.ticket.labels = state.ticket.labels.filter((item) => item !== label)
     },
+    findFixingPull: async () => state.fixingPull ?? null,
   }
   return { github, calls, state }
 }
@@ -198,6 +200,103 @@ describe('triage of an issue', () => {
     )
     expect((await run(github, 'push', { repository })).summary).toBe(
       'Nothing to do for a push event.',
+    )
+    expect(calls).toEqual([])
+  })
+})
+
+describe('thanks after a fix', () => {
+  const closedTicket: Ticket = {
+    title: 'Sheet hides the input',
+    body: uiBugBody({ snack: 'later', version: '0.0.4', sdk: '54' }),
+    state: 'closed',
+    labels: ['bug'],
+  }
+
+  function closedEvent(
+    issue: Partial<NonNullable<EventPayload['issue']>> = {},
+  ): EventPayload {
+    return {
+      action: 'closed',
+      issue: {
+        number: 7,
+        state_reason: 'completed',
+        author_association: 'NONE',
+        user: { type: 'User' },
+        ...issue,
+      },
+      repository,
+    }
+  }
+
+  it('thanks an outside reporter one time, and runs no checks', async () => {
+    const { github, calls, state } = fakeGitHub({
+      ticket: { ...closedTicket, labels: ['bug'] },
+      fixingPull: 8,
+    })
+
+    const first = await run(github, 'issues', closedEvent())
+    expect(first.summary).toBe('Issue #7 is closed by #8. Comment: thanks.')
+    expect(calls).toEqual(['comment #7'])
+    const comment = state.comments![0]!.body
+    expect(comment).toContain('#8 fixes this')
+    expect(comment).toContain('(https://rootnative.org/showcase)')
+    expect(state.ticket.labels).toEqual(['bug'])
+
+    calls.length = 0
+    const second = await run(github, 'issues', closedEvent())
+    expect(second.summary).toBe(
+      'Issue #7 is closed. It has the thanks comment already. No thanks.',
+    )
+    expect(calls).toEqual([])
+  })
+
+  it('thanks no maintainer, no bot, and no issue that it did not fix', async () => {
+    const cases: [EventPayload, number | undefined, string][] = [
+      [
+        closedEvent({ author_association: 'MEMBER' }),
+        8,
+        'A maintainer or a bot opened it.',
+      ],
+      [
+        closedEvent({ author_association: 'OWNER' }),
+        8,
+        'A maintainer or a bot opened it.',
+      ],
+      [
+        closedEvent({ user: { type: 'Bot' } }),
+        8,
+        'A maintainer or a bot opened it.',
+      ],
+      [
+        closedEvent({ state_reason: 'not_planned' }),
+        8,
+        'It is not closed as completed.',
+      ],
+      [closedEvent(), undefined, 'No merged PR closed it.'],
+    ]
+    for (const [payload, fixingPull, reason] of cases) {
+      const { github, calls } = fakeGitHub({
+        ticket: { ...closedTicket },
+        fixingPull,
+      })
+      expect((await run(github, 'issues', payload)).summary).toBe(
+        `Issue #7 is closed. ${reason} No thanks.`,
+      )
+      expect(calls).toEqual([])
+    }
+  })
+
+  it('thanks no one in a repo that turns it off', async () => {
+    const { github, calls } = fakeGitHub({
+      ticket: { ...closedTicket },
+      fixingPull: 8,
+      texts: {
+        'main:.github/bot.json': JSON.stringify({ issue: { thanks: false } }),
+      },
+    })
+    expect((await run(github, 'issues', closedEvent())).summary).toBe(
+      'Issue #7 is closed. The repo turns the thanks off. No thanks.',
     )
     expect(calls).toEqual([])
   })

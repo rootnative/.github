@@ -12,6 +12,8 @@ export type IssueConfig = {
   sdk: SdkCheck | false
   // Field label -> dropdown option -> label to add.
   labels: Record<string, Record<string, string>>
+  // The comment to an outside reporter when a merged PR closes the issue.
+  thanks: boolean
 }
 
 export type PullConfig = {
@@ -48,6 +50,7 @@ export const DEFAULT_CONFIG: Config = {
     labels: {
       Platform: { iOS: 'ios', Android: 'android', Web: 'web' },
     },
+    thanks: true,
   },
   pr: {
     title: {

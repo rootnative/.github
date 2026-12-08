@@ -26,7 +26,46 @@ export interface GitHub {
   createLabel(name: string, spec: LabelSpec): Promise<void>
   addLabels(number: number, labels: string[]): Promise<void>
   removeLabel(number: number, label: string): Promise<void>
+  // The merged PR that closed the issue, or null.
+  findFixingPull(number: number): Promise<number | null>
 }
+
+type PullNode = { number?: number; merged?: boolean }
+
+type CloserData = {
+  repository: {
+    issue: {
+      timelineItems: {
+        nodes: {
+          closer?:
+            | (PullNode & { associatedPullRequests?: { nodes: PullNode[] } })
+            | null
+        }[]
+      }
+    } | null
+  }
+}
+
+// A merge can close the issue as the PR or as its merge commit. A commit
+// that a person pushed with no PR has no merged PR.
+const CLOSER_QUERY = `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
+        nodes {
+          ... on ClosedEvent {
+            closer {
+              ... on PullRequest { number merged }
+              ... on Commit {
+                associatedPullRequests(first: 5) { nodes { number merged } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
 
 export type GitHubOptions = {
   token: string
@@ -188,6 +227,25 @@ export function createGitHub(options: GitHubOptions): GitHub {
         undefined,
         [404],
       )
+    },
+
+    async findFixingPull(number) {
+      const [owner, name] = options.repository.split('/')
+      const response = await call<{ data?: CloserData; errors?: unknown[] }>(
+        'POST',
+        '/graphql',
+        { query: CLOSER_QUERY, variables: { owner, name, number } },
+      )
+      if (!response?.data || response.errors?.length) {
+        throw new Error(
+          `The closer query failed: ${JSON.stringify(response?.errors)}`,
+        )
+      }
+      const closer =
+        response.data.repository.issue?.timelineItems.nodes[0]?.closer
+      if (!closer) return null
+      const pulls = closer.associatedPullRequests?.nodes ?? [closer]
+      return pulls.find((pull) => pull.merged)?.number ?? null
     },
   }
 }
