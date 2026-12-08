@@ -24,6 +24,11 @@ export const CHECK_LABELS: Record<string, LabelSpec> = {
     color: 'e99695',
     description: 'The issue uses an Expo SDK outside the supported band',
   },
+  'unsupported-react-native': {
+    color: 'e99695',
+    description:
+      'The issue uses a React Native version outside the supported band',
+  },
 }
 
 export function listInCode(

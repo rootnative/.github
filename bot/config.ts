@@ -1,15 +1,19 @@
 // The Expo SDK band of the org. Change it in the same pass as an SDK move.
 export const SUPPORTED_SDKS = [58]
+// The React Native versions of that band. Change them with the SDK band.
+export const SUPPORTED_REACT_NATIVE = ['0.88']
 
 export type ReproCheck = { fields: string[]; hosts: string[] }
 export type VersionCheck = { fields: string[]; package?: string }
 export type SdkCheck = { fields: string[]; supported: number[] }
+export type ReactNativeCheck = { fields: string[]; supported: string[] }
 export type TitleCheck = { types: string[] }
 
 export type IssueConfig = {
   repro: ReproCheck | false
   version: VersionCheck | false
   sdk: SdkCheck | false
+  reactNative: ReactNativeCheck | false
   // Field label -> dropdown option -> label to add.
   labels: Record<string, Record<string, string>>
   // The comment to an outside reporter when a merged PR closes the issue.
@@ -46,6 +50,10 @@ export const DEFAULT_CONFIG: Config = {
     sdk: {
       fields: ['Expo SDK', 'Expo SDK version'],
       supported: SUPPORTED_SDKS,
+    },
+    reactNative: {
+      fields: ['React Native version'],
+      supported: SUPPORTED_REACT_NATIVE,
     },
     labels: {
       Platform: { iOS: 'ios', Android: 'android', Web: 'web' },

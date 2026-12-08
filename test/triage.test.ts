@@ -62,13 +62,19 @@ function fakeGitHub(state: State) {
 
 const issueEvent: EventPayload = { issue: { number: 7 }, repository }
 
-function uiBugBody(answers: { snack: string; version: string; sdk: string }) {
+function uiBugBody(answers: {
+  snack: string
+  version: string
+  sdk: string
+  reactNative?: string
+}) {
   return [
     '### Description\n\nThe sheet hides the input.',
     `### Snack\n\n${answers.snack}`,
     '### Package\n\n@rootnative/components',
     '### Platform\n\niOS',
     `### Package version\n\n${answers.version}`,
+    `### React Native version\n\n${answers.reactNative ?? '_No response_'}`,
     `### Expo SDK version\n\n${answers.sdk}`,
   ].join('\n\n')
 }
@@ -131,6 +137,33 @@ describe('triage of an issue', () => {
     ])
     expect(state.comments![0]!.body).toBe(PASS_COMMENT)
     expect(state.ticket.labels).toEqual(['bug', 'ios'])
+  })
+
+  it('fails an old React Native version on the ui form', async () => {
+    const { github, calls, state } = fakeGitHub({
+      ticket: {
+        title: 'Sheet hides the input',
+        body: uiBugBody({
+          snack: 'https://snack.expo.dev/@someone/sheet',
+          version: '0.0.6',
+          sdk: '58',
+          reactNative: '0.81.5',
+        }),
+        state: 'open',
+        labels: ['bug'],
+      },
+      texts: uiConfig,
+    })
+
+    await run(github, 'issues', issueEvent)
+    expect(calls).toEqual([
+      'create label unsupported-react-native',
+      'add ios, unsupported-react-native',
+      'comment #7',
+    ])
+    expect(state.comments![0]!.body).toContain(
+      '- **React Native:** You use React Native 0.81.',
+    )
   })
 
   it('posts no comment when all checks pass', async () => {

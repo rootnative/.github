@@ -28,6 +28,7 @@ of its own does nothing.
 | Repro | The repro field has no link to `snack.expo.dev` or `github.com` | `needs-repro` |
 | Version | The reported version is older than `latest` on npm | `outdated-version` |
 | Expo SDK | The reported Expo SDK is outside the supported band | `unsupported-sdk` |
+| React Native | The reported React Native version is outside the supported band | `unsupported-react-native` |
 
 PR checks:
 
@@ -168,6 +169,7 @@ names:
 | `issue.repro` | fields `Repro link`, `Snack`; hosts `snack.expo.dev`, `github.com` | The fields that hold the repro link, and the sites it can point to. A subdomain counts. |
 | `issue.version` | fields `Package and version`, `Package version`, `Versions` | The fields that hold the version. The bot finds pairs such as `@rootnative/web 0.0.12`. With `package`, a bare `0.0.12` counts as that package. |
 | `issue.sdk` | fields `Expo SDK`, `Expo SDK version`; `supported` `[58]` | The fields that hold the Expo SDK, and the supported band. |
+| `issue.reactNative` | fields `React Native version`; `supported` `["0.88"]` | The fields that hold the React Native version, and the supported band. The bot compares the minor line, such as `0.88`. |
 | `issue.labels` | `Platform`: iOS → `ios`, Android → `android`, Web → `web` | Field label → dropdown option → label. |
 | `issue.thanks` | `true` | The thanks comment after a merged PR closes an issue. |
 | `pr.title` | types `feat`, `fix`, `docs`, `chore`, `test`, `release`, `refactor`, `perf`, `ci`, `build`, `revert` | The allowed title types. |
@@ -181,7 +183,8 @@ A typo in a key or a wrong type stops the run with an error, so you see it.
 ## The Expo SDK band
 
 `SUPPORTED_SDKS` in [bot/config.ts](bot/config.ts) holds the band of the
-org. Change it in the same pass as an SDK move of the libraries.
+org, and `SUPPORTED_REACT_NATIVE` holds the React Native versions of that
+band. Change both in the same pass as an SDK move of the libraries.
 
 ## Work on the bot
 

@@ -8,10 +8,12 @@ function fieldLabels(name: string): string[] {
   return [...text.matchAll(/^\s+label: (.+)$/gm)].map((match) => match[1]!)
 }
 
-const { repro, version, sdk, labels } = DEFAULT_CONFIG.issue
+const { repro, version, sdk, reactNative, labels } = DEFAULT_CONFIG.issue
 const checkFields = [repro, version, sdk].map((check) =>
   check ? check.fields : [],
 )
+// The React Native check reads a field that only the `ui` form has.
+const allCheckFields = [...checkFields, reactNative ? reactNative.fields : []]
 
 // The defaults of the bot must keep their fields in the default forms, or
 // the checks stop in each repo that uses those forms.
@@ -26,7 +28,7 @@ describe('the default issue forms', () => {
 
   it('give the feature form no field of an issue check', () => {
     const feature = fieldLabels('feature.yml')
-    for (const fields of checkFields) {
+    for (const fields of allCheckFields) {
       expect(fields.filter((field) => feature.includes(field))).toEqual([])
     }
   })

@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CONFIG } from '../bot/config.ts'
-import type { ReproCheck, SdkCheck, VersionCheck } from '../bot/config.ts'
+import type {
+  ReactNativeCheck,
+  ReproCheck,
+  SdkCheck,
+  VersionCheck,
+} from '../bot/config.ts'
 import { parseForm } from '../bot/form.ts'
 import {
+  checkReactNative,
   checkRepro,
   checkSdk,
   checkVersion,
   findPackageVersions,
   formLabels,
+  parseReactNative,
   parseSdk,
 } from '../bot/issue.ts'
 import {
@@ -21,6 +28,7 @@ import { lintWorkflow } from '../bot/workflow.ts'
 const repro = DEFAULT_CONFIG.issue.repro as ReproCheck
 const version = DEFAULT_CONFIG.issue.version as VersionCheck
 const sdk = DEFAULT_CONFIG.issue.sdk as SdkCheck
+const reactNative = DEFAULT_CONFIG.issue.reactNative as ReactNativeCheck
 const latest = { scope: '@rootnative', latestVersion: async () => '0.0.6' }
 
 describe('checkRepro', () => {
@@ -107,6 +115,39 @@ describe('checkSdk', () => {
     ])
     const current = parseForm('### Expo SDK version\n\n58')
     expect(checkSdk(current, sdk)?.problems).toEqual([])
+  })
+})
+
+describe('checkReactNative', () => {
+  it('reads the minor line in each common shape', () => {
+    expect(parseReactNative('0.88.1')).toBe('0.88')
+    expect(parseReactNative('react-native@0.81.5')).toBe('0.81')
+    expect(parseReactNative('RN 0.88.')).toBe('0.88')
+    expect(parseReactNative('0.89.0-rc.1')).toBe('0.89')
+    expect(parseReactNative('Expo SDK 58, React Native 0.88.1')).toBe('0.88')
+  })
+
+  it('reads no Expo SDK or other number as a React Native version', () => {
+    expect(parseReactNative('58.0.3')).toBeNull()
+    expect(parseReactNative('10.0.1')).toBeNull()
+    expect(parseReactNative('58')).toBeNull()
+    expect(parseReactNative('the latest')).toBeNull()
+  })
+
+  it('fails a version outside the band', () => {
+    const old = parseForm('### React Native version\n\n0.81.5')
+    expect(checkReactNative(old, reactNative)?.problems).toEqual([
+      'You use React Native 0.81. We support React Native `0.88` only. Check if the bug is still there on a supported version.',
+    ])
+    const current = parseForm('### React Native version\n\n0.88.1')
+    expect(checkReactNative(current, reactNative)?.problems).toEqual([])
+  })
+
+  it('skips a form with no React Native field, or no version in it', () => {
+    const none = parseForm('### Expo SDK version\n\n58')
+    expect(checkReactNative(none, reactNative)).toBeNull()
+    const empty = parseForm('### React Native version\n\n_No response_')
+    expect(checkReactNative(empty, reactNative)).toBeNull()
   })
 })
 

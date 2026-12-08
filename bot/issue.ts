@@ -2,6 +2,7 @@ import type { Check } from './check.ts'
 import { listInCode } from './check.ts'
 import type {
   IssueConfig,
+  ReactNativeCheck,
   ReproCheck,
   SdkCheck,
   VersionCheck,
@@ -27,6 +28,7 @@ export async function checkIssue(
     config.repro && checkRepro(form, config.repro),
     config.version && (await checkVersion(form, config.version, context)),
     config.sdk && checkSdk(form, config.sdk),
+    config.reactNative && checkReactNative(form, config.reactNative),
   ]
   return checks.filter((check): check is Check => !!check)
 }
@@ -142,6 +144,36 @@ export function parseSdk(text: string): number | null {
     /^\s*[~^]?v?(\d+)(?:\.\d+){0,2}\s*$/.exec(text)
   const sdk = match ? Number(match[1]) : 0
   return sdk > 0 ? sdk : null
+}
+
+export function checkReactNative(
+  form: Form,
+  config: ReactNativeCheck,
+): Check | null {
+  const answer = readField(form, config.fields)
+  if (!answer) return null
+  const version = parseReactNative(answer)
+  if (version === null) return null
+  const supported = config.supported.includes(version)
+  return {
+    title: 'React Native',
+    label: 'unsupported-react-native',
+    problems: supported
+      ? []
+      : [
+          `You use React Native ${version}. We support React Native ${listInCode(config.supported)} only. Check if the bug is still there on a supported version.`,
+        ],
+  }
+}
+
+/**
+ * Reads `0.88.1`, `react-native@0.88.1`, `RN 0.88` or `0.89.0-rc.1`, and
+ * gives the minor line, such as `0.88`. Gives null for `58.0.3`, which is an
+ * Expo SDK in the wrong field.
+ */
+export function parseReactNative(text: string): string | null {
+  const match = /(?<![\d.])0\.(\d+)(?:\.\d+)?(?![\d.]*\d)/.exec(text)
+  return match ? `0.${Number(match[1])}` : null
 }
 
 /** Gives the labels of the dropdown options that the author picked. */
