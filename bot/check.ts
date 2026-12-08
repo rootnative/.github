@@ -26,8 +26,11 @@ export const CHECK_LABELS: Record<string, LabelSpec> = {
   },
 }
 
-export function listInCode(items: readonly (string | number)[]): string {
+export function listInCode(
+  items: readonly (string | number)[],
+  word: 'and' | 'or' = 'and',
+): string {
   const quoted = items.map((item) => `\`${item}\``)
   if (quoted.length < 2) return quoted.join('')
-  return `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`
+  return `${quoted.slice(0, -1).join(', ')} ${word} ${quoted.at(-1)}`
 }

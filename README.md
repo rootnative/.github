@@ -54,10 +54,12 @@ What the bot changes:
 
 1. Create a GitHub App in **Settings → Developer settings → GitHub Apps** of
    the org:
-   - Name: Root Native Bot. Comments show the slug, `rootnative-bot[bot]`.
+   - Name: Root Native. Comments show the slug, `root-native[bot]`.
    - Webhook: clear **Active**. The bot gets its events from Actions.
    - Repository permissions: **Contents** read-only, **Issues** read and
-     write, **Pull requests** read and write.
+     write, **Pull requests** read and write. The bot reads
+     `.github/bot.json` with **Contents**. Without it, each run fails at the
+     token step.
    - Where it can be installed: only on this account.
 2. On the App page, copy the **Client ID**, and generate a private key.
 3. Install the App on the org, for all repositories.

@@ -41,7 +41,7 @@ export function checkRepro(form: Form, config: ReproCheck): Check | null {
     problems: found
       ? []
       : [
-          `Add a link to a small project that shows the bug, on ${listInCode(config.hosts)}. We use it to reproduce the bug.`,
+          `Add a link to a small project that shows the bug, on ${listInCode(config.hosts, 'or')}. We use it to reproduce the bug.`,
         ],
   }
 }

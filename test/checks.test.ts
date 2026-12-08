@@ -39,6 +39,11 @@ describe('checkRepro', () => {
     expect(run('https://snack.expo.dev/')).toBe(1)
   })
 
+  it('names the hosts as choices', () => {
+    const check = checkRepro(parseForm('### Snack\n\nlater'), repro)
+    expect(check?.problems[0]).toContain('on `snack.expo.dev` or `github.com`.')
+  })
+
   it('skips an issue with no repro field', () => {
     expect(checkRepro(parseForm('### Idea\n\nMore buttons'), repro)).toBeNull()
   })
