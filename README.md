@@ -5,6 +5,8 @@ The shared GitHub files of the Root Native org:
 - the org bot, a GitHub Actions workflow that checks issues and pull
   requests in each repository;
 - the default issue forms of the org;
+- the default security policy, [SECURITY.md](SECURITY.md), for each
+  repository that has none of its own;
 - the org profile, [profile/README.md](profile/README.md), which GitHub
   shows on [github.com/rootnative](https://github.com/rootnative).
 
