@@ -22,6 +22,26 @@ export function renderThanks(pull: number): string {
   ].join('\n')
 }
 
+// The bot posts one fixed-in comment for each issue and version. It finds an
+// earlier one by this marker.
+export function fixedInMarker(version: string): string {
+  return `<!-- rootnative:fixed-in ${version} -->`
+}
+
+export function renderFixedIn(
+  version: string,
+  tag: string,
+  packageName?: string,
+): string {
+  const release = packageName
+    ? `\`${packageName}\` ${version}`
+    : `the release \`${tag}\``
+  return [
+    fixedInMarker(version),
+    `The fix for this issue ships in ${release}. Update to that version, and comment here if you still see the bug.`,
+  ].join('\n')
+}
+
 export type TicketKind = 'issue' | 'pr'
 
 export function renderComment(kind: TicketKind, checks: Check[]): string {

@@ -1,4 +1,5 @@
 import { appendFile, readFile } from 'node:fs/promises'
+import { fixedIn } from './fixed-in.ts'
 import { createGitHub } from './github.ts'
 import { latestVersion } from './npm.ts'
 import { triage } from './triage.ts'
@@ -21,14 +22,22 @@ const github = createGitHub({
   log: console.log,
 })
 
-const outcome = await triage({
-  eventName: required('GITHUB_EVENT_NAME'),
-  payload,
-  github,
-  latestVersion,
+const app = {
   clientId: process.env.BOT_CLIENT_ID,
   appSlug: process.env.BOT_APP_SLUG,
-})
+}
+
+// fixed-in.yml sets BOT_TASK. triage.yml sets nothing.
+const outcome =
+  process.env.BOT_TASK === 'fixed-in'
+    ? await fixedIn({ payload, github, tag: process.env.BOT_TAG, ...app })
+    : await triage({
+        eventName: required('GITHUB_EVENT_NAME'),
+        payload,
+        github,
+        latestVersion,
+        ...app,
+      })
 
 console.log(outcome.summary)
 const summaryPath = process.env.GITHUB_STEP_SUMMARY

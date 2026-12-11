@@ -18,6 +18,8 @@ export type IssueConfig = {
   labels: Record<string, Record<string, string>>
   // The comment to an outside reporter when a merged PR closes the issue.
   thanks: boolean
+  // The comment on each fixed issue when a release run ends.
+  fixedIn: boolean
 }
 
 export type PullConfig = {
@@ -59,6 +61,7 @@ export const DEFAULT_CONFIG: Config = {
       Platform: { iOS: 'ios', Android: 'android', Web: 'web' },
     },
     thanks: true,
+    fixedIn: true,
   },
   pr: {
     title: {

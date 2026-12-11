@@ -59,6 +59,12 @@ one new comment. The comment asks for a star, and links to the
 org member, a collaborator, or a bot opened. It also skips an issue that a
 person closed by hand or with a commit and no PR.
 
+When a release run ends, the bot posts one new comment on each issue that
+the release fixed: "The fix for this issue ships in `<package>` `<version>`."
+That is each issue closed as completed by a PR or a commit between the
+previous release tag and the new one, whoever opened it. The comment can come
+before npm shows the version, while a staged publish waits for its approval.
+
 ## Set up the org (one time)
 
 1. Create a GitHub App in **Settings → Developer settings → GitHub Apps** of
@@ -121,6 +127,57 @@ one in the PR, and it gets secrets, also for a PR from a fork. That is safe here
 out or runs PR code. It reads the title, the file list, and the workflow
 text through the API.
 
+### The fixed-in comment
+
+Add `.github/workflows/fixed-in.yml`, and list the names of the release
+workflows of the repository in `workflows`:
+
+```yaml
+name: Fixed in
+
+on:
+  workflow_run:
+    workflows: [Release (manual)]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag. Empty takes the release with the highest version.
+        type: string
+      dry-run:
+        description: Log each comment in place of a post.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  fixed-in:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    uses: rootnative/.github/.github/workflows/fixed-in.yml@main
+    with:
+      client-id: ${{ vars.BOT_CLIENT_ID }}
+      tag: ${{ inputs.tag }}
+      dry-run: ${{ inputs.dry-run == true }}
+    secrets:
+      private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+```
+
+A release run pushes its tag with its own token, and such a push starts no
+workflow. `workflow_run` is the start that works. It starts only when the
+caller is on the default branch.
+
+The bot reads a release tag as a name, an `@`, and a version, such as
+`loupe@0.0.1` or `core+cli@0.0.7`. A tag with no `@`, such as `v0.0.7`, is not
+a release. The release is the tag of the run by hand, or else the highest
+version. The previous release is the next lower version. A first release gets
+no comment. Run it by hand with `dry-run` to see the issues first.
+
+This is a workflow of its own, not a part of `triage.yml`, because the Actions
+policy of the org allows only `issues` and `pull_request_target` for
+`triage.yml`.
+
 ## The default issue forms
 
 GitHub shows the forms in [.github/ISSUE_TEMPLATE/](.github/ISSUE_TEMPLATE/)
@@ -172,6 +229,7 @@ names:
 | `issue.reactNative` | fields `React Native version`; `supported` `["0.88"]` | The fields that hold the React Native version, and the supported band. The bot compares the minor line, such as `0.88`. |
 | `issue.labels` | `Platform`: iOS → `ios`, Android → `android`, Web → `web` | Field label → dropdown option → label. |
 | `issue.thanks` | `true` | The thanks comment after a merged PR closes an issue. |
+| `issue.fixedIn` | `true` | The comment on each fixed issue after a release. |
 | `pr.title` | types `feat`, `fix`, `docs`, `chore`, `test`, `release`, `refactor`, `perf`, `ci`, `build`, `revert` | The allowed title types. |
 | `pr.workflows` | `true` | The workflow rules. |
 | `pr.privateFiles` | `**/CLAUDE.md`, `**/.claude/**`, `**/RELEASING.md` | The path globs that a PR can't add or change. |

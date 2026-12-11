@@ -15,6 +15,26 @@ export type TicketComment = {
   clientId: string | undefined
 }
 
+export type ClosedIssue = {
+  number: number
+  stateReason: string | null
+  closedAt: string
+}
+
+export type Closer = {
+  // The merged PR that closed the issue, or null.
+  pull: number | null
+  // The commits that can bring the fix to the default branch: the closing
+  // commit, and the merge commit of each merged PR.
+  commits: string[]
+}
+
+export type Comparison = {
+  commits: string[]
+  // The commit date of the base, as an ISO date.
+  baseDate: string
+}
+
 export interface GitHub {
   getTicket(number: number): Promise<Ticket>
   getText(path: string, ref: string): Promise<string | null>
@@ -26,22 +46,28 @@ export interface GitHub {
   createLabel(name: string, spec: LabelSpec): Promise<void>
   addLabels(number: number, labels: string[]): Promise<void>
   removeLabel(number: number, label: string): Promise<void>
-  // The merged PR that closed the issue, or null.
-  findFixingPull(number: number): Promise<number | null>
+  findCloser(number: number): Promise<Closer>
+  listTags(): Promise<string[]>
+  compareCommits(base: string, head: string): Promise<Comparison>
+  // The issues, not the PRs, that are closed and changed since the date.
+  listClosedIssues(since: string): Promise<ClosedIssue[]>
 }
 
-type PullNode = { number?: number; merged?: boolean }
+type PullNode = {
+  number?: number
+  merged?: boolean
+  mergeCommit?: { oid: string } | null
+}
+
+type CloserNode = PullNode & {
+  oid?: string
+  associatedPullRequests?: { nodes: PullNode[] }
+}
 
 type CloserData = {
   repository: {
     issue: {
-      timelineItems: {
-        nodes: {
-          closer?:
-            | (PullNode & { associatedPullRequests?: { nodes: PullNode[] } })
-            | null
-        }[]
-      }
+      timelineItems: { nodes: { closer?: CloserNode | null }[] }
     } | null
   }
 }
@@ -55,9 +81,12 @@ const CLOSER_QUERY = `query ($owner: String!, $name: String!, $number: Int!) {
         nodes {
           ... on ClosedEvent {
             closer {
-              ... on PullRequest { number merged }
+              ... on PullRequest { number merged mergeCommit { oid } }
               ... on Commit {
-                associatedPullRequests(first: 5) { nodes { number merged } }
+                oid
+                associatedPullRequests(first: 5) {
+                  nodes { number merged mergeCommit { oid } }
+                }
               }
             }
           }
@@ -229,7 +258,7 @@ export function createGitHub(options: GitHubOptions): GitHub {
       )
     },
 
-    async findFixingPull(number) {
+    async findCloser(number) {
       const [owner, name] = options.repository.split('/')
       const response = await call<{ data?: CloserData; errors?: unknown[] }>(
         'POST',
@@ -243,9 +272,53 @@ export function createGitHub(options: GitHubOptions): GitHub {
       }
       const closer =
         response.data.repository.issue?.timelineItems.nodes[0]?.closer
-      if (!closer) return null
-      const pulls = closer.associatedPullRequests?.nodes ?? [closer]
-      return pulls.find((pull) => pull.merged)?.number ?? null
+      if (!closer) return { pull: null, commits: [] }
+      const merged = (closer.associatedPullRequests?.nodes ?? [closer]).filter(
+        (pull) => pull.merged,
+      )
+      const commits = [
+        closer.oid,
+        ...merged.map((pull) => pull.mergeCommit?.oid),
+      ].filter((oid): oid is string => !!oid)
+      return { pull: merged[0]?.number ?? null, commits }
+    },
+
+    async listTags() {
+      const tags = await paginate<{ name: string }>(`${repo}/tags`)
+      return tags.map((tag) => tag.name)
+    },
+
+    async compareCommits(base, head) {
+      const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`
+      const commits: string[] = []
+      let baseDate = ''
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const data = await call<{
+          commits: { sha: string }[]
+          base_commit: { commit: { committer: { date: string } | null } }
+        }>('GET', `${repo}/compare/${range}?per_page=100&page=${page}`)
+        if (!data) break
+        baseDate ||= data.base_commit.commit.committer?.date ?? ''
+        commits.push(...data.commits.map((commit) => commit.sha))
+        if (data.commits.length < 100) break
+      }
+      return { commits, baseDate }
+    },
+
+    async listClosedIssues(since) {
+      const items = await paginate<{
+        number: number
+        state_reason?: string | null
+        closed_at: string | null
+        pull_request?: unknown
+      }>(`${repo}/issues?state=closed&since=${encodeURIComponent(since)}`)
+      return items
+        .filter((item) => !item.pull_request)
+        .map((item) => ({
+          number: item.number,
+          stateReason: item.state_reason ?? null,
+          closedAt: item.closed_at ?? '',
+        }))
     },
   }
 }

@@ -32,10 +32,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('findFixingPull', () => {
-  it('reads a merged PR that closed the issue', async () => {
-    const requests = stubGraphQL(closedBy({ number: 8, merged: true }))
-    expect(await github.findFixingPull(7)).toBe(8)
+describe('findCloser', () => {
+  it('reads a merged PR that closed the issue, and its merge commit', async () => {
+    const requests = stubGraphQL(
+      closedBy({ number: 8, merged: true, mergeCommit: { oid: 'm8' } }),
+    )
+    expect(await github.findCloser(7)).toEqual({ pull: 8, commits: ['m8'] })
     expect(requests).toHaveLength(1)
     expect(requests[0]!.url).toBe('https://api.github.com/graphql')
     expect(requests[0]!.body).toMatchObject({
@@ -43,31 +45,88 @@ describe('findFixingPull', () => {
     })
   })
 
-  it('reads the merged PR of the merge commit that closed the issue', async () => {
+  it('reads the commit that closed the issue, and the merged PR of that commit', async () => {
     stubGraphQL(
       closedBy({
+        oid: 'c1',
         associatedPullRequests: {
           nodes: [
-            { number: 11, merged: false },
-            { number: 12, merged: true },
+            { number: 11, merged: false, mergeCommit: null },
+            { number: 12, merged: true, mergeCommit: { oid: 'm12' } },
           ],
         },
       }),
     )
-    expect(await github.findFixingPull(7)).toBe(12)
+    expect(await github.findCloser(7)).toEqual({
+      pull: 12,
+      commits: ['c1', 'm12'],
+    })
   })
 
-  it('gives null for a close by hand or by a commit with no merged PR', async () => {
+  it('gives no PR for a close by hand or by a commit with no merged PR', async () => {
     stubGraphQL(closedBy(null))
-    expect(await github.findFixingPull(7)).toBeNull()
-    stubGraphQL(closedBy({ associatedPullRequests: { nodes: [] } }))
-    expect(await github.findFixingPull(7)).toBeNull()
-    stubGraphQL(closedBy({ number: 9, merged: false }))
-    expect(await github.findFixingPull(7)).toBeNull()
+    expect(await github.findCloser(7)).toEqual({ pull: null, commits: [] })
+    stubGraphQL(closedBy({ oid: 'c2', associatedPullRequests: { nodes: [] } }))
+    expect(await github.findCloser(7)).toEqual({ pull: null, commits: ['c2'] })
+    stubGraphQL(closedBy({ number: 9, merged: false, mergeCommit: null }))
+    expect(await github.findCloser(7)).toEqual({ pull: null, commits: [] })
   })
 
   it('stops on a GraphQL error', async () => {
     stubGraphQL({ errors: [{ message: 'Bad query' }] })
-    await expect(github.findFixingPull(7)).rejects.toThrow('Bad query')
+    await expect(github.findCloser(7)).rejects.toThrow('Bad query')
+  })
+})
+
+function stubRest(pages: unknown[]) {
+  const urls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    urls.push(url)
+    const body = pages[urls.length - 1] ?? []
+    return new Response(JSON.stringify(body), { status: 200 })
+  })
+  return urls
+}
+
+describe('compareCommits', () => {
+  it('encodes a tag with + and @, reads each page, and gives the base date', async () => {
+    const page = (count: number, start: number) => ({
+      commits: Array.from({ length: count }, (_, i) => ({
+        sha: `s${start + i}`,
+      })),
+      base_commit: { commit: { committer: { date: '2026-12-01T10:00:00Z' } } },
+    })
+    const urls = stubRest([page(100, 0), page(2, 100)])
+    const range = await github.compareCommits(
+      'core+cli@0.0.6',
+      'core+cli@0.0.7',
+    )
+    expect(urls[0]).toBe(
+      'https://api.github.com/repos/rootnative/ui/compare/core%2Bcli%400.0.6...core%2Bcli%400.0.7?per_page=100&page=1',
+    )
+    expect(urls).toHaveLength(2)
+    expect(range.commits).toHaveLength(102)
+    expect(range.baseDate).toBe('2026-12-01T10:00:00Z')
+  })
+})
+
+describe('listClosedIssues', () => {
+  it('leaves out the PRs', async () => {
+    const urls = stubRest([
+      [
+        {
+          number: 7,
+          state_reason: 'completed',
+          closed_at: '2026-12-02T00:00:00Z',
+        },
+        { number: 8, closed_at: '2026-12-02T00:00:00Z', pull_request: {} },
+      ],
+    ])
+    expect(await github.listClosedIssues('2026-12-01T10:00:00Z')).toEqual([
+      { number: 7, stateReason: 'completed', closedAt: '2026-12-02T00:00:00Z' },
+    ])
+    expect(urls[0]).toContain(
+      '/issues?state=closed&since=2026-12-01T10%3A00%3A00Z&',
+    )
   })
 })

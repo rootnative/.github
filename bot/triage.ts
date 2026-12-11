@@ -237,7 +237,7 @@ async function thank(
   if (maintainer || issue.user?.type === 'Bot') {
     return skip('A maintainer or a bot opened it.')
   }
-  const pull = await github.findFixingPull(issue.number)
+  const { pull } = await github.findCloser(issue.number)
   if (pull === null) return skip('No merged PR closed it.')
   const comments = await github.listComments(issue.number)
   const thanked = comments.some(
@@ -249,9 +249,11 @@ async function thank(
   return `${name} is closed by #${pull}. Comment: thanks.`
 }
 
-function isOwn(comment: TicketComment, context: TriageContext): boolean {
-  if (context.clientId && comment.clientId === context.clientId) return true
-  return !!context.appSlug && comment.login === `${context.appSlug}[bot]`
+export type AppIdentity = { clientId?: string; appSlug?: string }
+
+export function isOwn(comment: TicketComment, app: AppIdentity): boolean {
+  if (app.clientId && comment.clientId === app.clientId) return true
+  return !!app.appSlug && comment.login === `${app.appSlug}[bot]`
 }
 
 function normalize(body: string): string {

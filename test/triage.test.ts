@@ -55,7 +55,10 @@ function fakeGitHub(state: State) {
       calls.push(`remove ${label}`)
       state.ticket.labels = state.ticket.labels.filter((item) => item !== label)
     },
-    findFixingPull: async () => state.fixingPull ?? null,
+    findCloser: async () => ({ pull: state.fixingPull ?? null, commits: [] }),
+    listTags: async () => [],
+    compareCommits: async () => ({ commits: [], baseDate: '' }),
+    listClosedIssues: async () => [],
   }
   return { github, calls, state }
 }

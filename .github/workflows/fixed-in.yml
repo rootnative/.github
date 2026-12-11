@@ -1,0 +1,79 @@
+name: Fixed in
+
+# Each repository calls this workflow from its own
+# `.github/workflows/fixed-in.yml` when a release run ends. The README has
+# that caller. It is a workflow of its own, because the org Actions policy
+# allows only `issues` and `pull_request_target` for triage.yml.
+on:
+  workflow_call:
+    inputs:
+      client-id:
+        description: The Client ID of the bot's GitHub App.
+        type: string
+        required: true
+      tag:
+        description: The release tag. Empty takes the release with the highest version.
+        type: string
+        default: ''
+      dry-run:
+        description: Log each comment in place of a post.
+        type: boolean
+        default: false
+      bot-ref:
+        description: The branch of the bot to run. Set it with the same branch in `uses:` to test a change.
+        type: string
+        default: main
+    secrets:
+      private-key:
+        description: The private key of the bot's GitHub App.
+        required: true
+
+# The bot writes with the App token, not with this one.
+permissions:
+  contents: read
+
+jobs:
+  fixed-in:
+    name: Fixed in
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Two runs of one repository never comment at the same time, so an issue
+    # never gets the same comment twice.
+    concurrency:
+      group: fixed-in-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      # Without `repository`, checkout takes the caller's repository, which
+      # holds no bot.
+      - name: Checkout the bot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rootnative/.github
+          ref: ${{ inputs.bot-ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Create the App token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.private-key }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+
+      - name: Comment on the fixed issues
+        run: node bot/main.ts
+        env:
+          BOT_TASK: fixed-in
+          BOT_TAG: ${{ inputs.tag }}
+          BOT_DRY_RUN: ${{ inputs.dry-run && '1' || '' }}
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_CLIENT_ID: ${{ inputs.client-id }}
+          BOT_APP_SLUG: ${{ steps.token.outputs.app-slug }}
