@@ -1,7 +1,8 @@
-// The Expo SDK band of the org. Change it in the same pass as an SDK move.
-export const SUPPORTED_SDKS = [58]
-// The React Native versions of that band. Change them with the SDK band.
-export const SUPPORTED_REACT_NATIVE = ['0.88']
+// The Expo SDKs that the libraries of the org support. A new SDK adds an
+// entry. A repo that supports fewer sets its own list in `.github/bot.json`.
+export const SUPPORTED_SDKS = [58, 59]
+// The React Native versions of those SDKs. Change them with the SDK list.
+export const SUPPORTED_REACT_NATIVE = ['0.88', '0.89']
 
 export type ReproCheck = { fields: string[]; hosts: string[] }
 export type VersionCheck = { fields: string[]; package?: string }

@@ -108,13 +108,15 @@ describe('checkSdk', () => {
     expect(parseSdk('bare React Native')).toBeNull()
   })
 
-  it('fails an SDK outside the band', () => {
+  it('fails an SDK outside the supported list', () => {
     const old = parseForm('### Expo SDK version\n\n54')
     expect(checkSdk(old, sdk)?.problems).toEqual([
-      'You use Expo SDK 54. We support Expo SDK `58` only. Check if the bug is still there on a supported SDK.',
+      'You use Expo SDK 54. We support Expo SDK `58` and `59` only. Check if the bug is still there on a supported SDK.',
     ])
-    const current = parseForm('### Expo SDK version\n\n58')
-    expect(checkSdk(current, sdk)?.problems).toEqual([])
+    for (const version of ['58', '59']) {
+      const current = parseForm(`### Expo SDK version\n\n${version}`)
+      expect(checkSdk(current, sdk)?.problems).toEqual([])
+    }
   })
 })
 
@@ -134,13 +136,15 @@ describe('checkReactNative', () => {
     expect(parseReactNative('the latest')).toBeNull()
   })
 
-  it('fails a version outside the band', () => {
+  it('fails a version outside the supported list', () => {
     const old = parseForm('### React Native version\n\n0.81.5')
     expect(checkReactNative(old, reactNative)?.problems).toEqual([
-      'You use React Native 0.81. We support React Native `0.88` only. Check if the bug is still there on a supported version.',
+      'You use React Native 0.81. We support React Native `0.88` and `0.89` only. Check if the bug is still there on a supported version.',
     ])
-    const current = parseForm('### React Native version\n\n0.88.1')
-    expect(checkReactNative(current, reactNative)?.problems).toEqual([])
+    for (const version of ['0.88.1', '0.89.1']) {
+      const current = parseForm(`### React Native version\n\n${version}`)
+      expect(checkReactNative(current, reactNative)?.problems).toEqual([])
+    }
   })
 
   it('skips a form with no React Native field, or no version in it', () => {

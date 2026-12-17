@@ -27,8 +27,8 @@ of its own does nothing.
 | --- | --- | --- |
 | Repro | The repro field has no link to `snack.expo.dev` or `github.com` | `needs-repro` |
 | Version | The reported version is older than `latest` on npm | `outdated-version` |
-| Expo SDK | The reported Expo SDK is outside the supported band | `unsupported-sdk` |
-| React Native | The reported React Native version is outside the supported band | `unsupported-react-native` |
+| Expo SDK | The reported Expo SDK isn't in the supported list | `unsupported-sdk` |
+| React Native | The reported React Native version isn't in the supported list | `unsupported-react-native` |
 
 PR checks:
 
@@ -225,8 +225,8 @@ names:
 | --- | --- | --- |
 | `issue.repro` | fields `Repro link`, `Snack`; hosts `snack.expo.dev`, `github.com` | The fields that hold the repro link, and the sites it can point to. A subdomain counts. |
 | `issue.version` | fields `Package and version`, `Package version`, `Versions` | The fields that hold the version. The bot finds pairs such as `@rootnative/web 0.0.12`. With `package`, a bare `0.0.12` counts as that package. |
-| `issue.sdk` | fields `Expo SDK`, `Expo SDK version`; `supported` `[58]` | The fields that hold the Expo SDK, and the supported band. |
-| `issue.reactNative` | fields `React Native version`; `supported` `["0.88"]` | The fields that hold the React Native version, and the supported band. The bot compares the minor line, such as `0.88`. |
+| `issue.sdk` | fields `Expo SDK`, `Expo SDK version`; `supported` `[58, 59]` | The fields that hold the Expo SDK, and the supported SDKs. |
+| `issue.reactNative` | fields `React Native version`; `supported` `["0.88", "0.89"]` | The fields that hold the React Native version, and the supported versions. The bot compares the minor line, such as `0.88`. |
 | `issue.labels` | `Platform`: iOS → `ios`, Android → `android`, Web → `web` | Field label → dropdown option → label. |
 | `issue.thanks` | `true` | The thanks comment after a merged PR closes an issue. |
 | `issue.fixedIn` | `true` | The comment on each fixed issue after a release. |
@@ -238,11 +238,25 @@ names:
 
 A typo in a key or a wrong type stops the run with an error, so you see it.
 
-## The Expo SDK band
+## The supported Expo SDKs
 
-`SUPPORTED_SDKS` in [bot/config.ts](bot/config.ts) holds the band of the
-org, and `SUPPORTED_REACT_NATIVE` holds the React Native versions of that
-band. Change both in the same pass as an SDK move of the libraries.
+`SUPPORTED_SDKS` in [bot/config.ts](bot/config.ts) holds the Expo SDKs that
+the libraries of the org support, and `SUPPORTED_REACT_NATIVE` holds the
+React Native versions of those SDKs. A new SDK adds an entry to both, in the
+same pass as the release that adds it to the libraries.
+
+Each repo decides which SDKs it supports. A repo that supports fewer than
+the org list sets its own lists in `.github/bot.json`, and it keeps the
+field names of the defaults:
+
+```json
+{
+  "issue": {
+    "sdk": { "supported": [58] },
+    "reactNative": { "supported": ["0.88"] }
+  }
+}
+```
 
 ## Work on the bot
 
