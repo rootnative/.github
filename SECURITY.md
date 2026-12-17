@@ -5,12 +5,15 @@ its own.
 
 ## Supported versions
 
-Only the latest release of each package gets security fixes.
+The latest release of each package gets security fixes. A repository can keep
+an older line for an Expo SDK or a React Native version, such as `0.1.x`. Its
+docs then name that line, and the newest release of that line gets them too.
 
 | Version | Supported |
 | --- | --- |
 | Latest release | Yes |
-| Older releases | No |
+| Newest release of an older line that the docs name | Yes |
+| Other older releases | No |
 
 ## Report a vulnerability
 
