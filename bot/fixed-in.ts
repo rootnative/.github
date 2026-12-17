@@ -7,7 +7,7 @@ import type { AppIdentity, Outcome } from './triage.ts'
 import { isOwn } from './triage.ts'
 
 export type ReleasePayload = {
-  workflow_run?: { conclusion?: string | null }
+  workflow_run?: { conclusion?: string | null; head_branch?: string | null }
   repository?: { default_branch: string }
 }
 
@@ -33,10 +33,23 @@ export function tagVersion(tag: string): string | null {
 }
 
 /**
- * Finds the release of a tag, or of the highest version, and the release
- * with the next lower version.
+ * Gives the line of a release branch, such as `0.1` for `release/0.1.x`, or
+ * null for another branch.
  */
-export function findRelease(tags: string[], wanted?: string): Release | null {
+export function releaseLine(branch?: string | null): string | null {
+  const match = /^release\/(\d+)\.(\d+)\.x$/.exec(branch ?? '')
+  return match ? `${match[1]}.${match[2]}` : null
+}
+
+/**
+ * Finds the release of a tag, or of the highest version (in a line, when
+ * given), and the release with the next lower version.
+ */
+export function findRelease(
+  tags: string[],
+  wanted?: string,
+  line?: string,
+): Release | null {
   const releases = tags
     .map((tag) => ({ tag, version: tagVersion(tag) }))
     .filter((release): release is { tag: string; version: string } => {
@@ -47,7 +60,9 @@ export function findRelease(tags: string[], wanted?: string): Release | null {
     )
   const index = wanted
     ? releases.findIndex((release) => release.tag === wanted)
-    : 0
+    : line
+      ? releases.findIndex((release) => release.version.startsWith(`${line}.`))
+      : 0
   const release = releases[index]
   if (index < 0 || !release) return null
   return { ...release, previous: releases[index + 1]?.tag ?? null }
@@ -92,10 +107,18 @@ export async function fixedIn(context: FixedInContext): Promise<Outcome> {
   if (!config.issue.fixedIn) {
     return done('The repo turns the fixed-in comment off.')
   }
-  const release = findRelease(await github.listTags(), context.tag || undefined)
+  // A release run on a release branch releases a backport of that line.
+  const line = releaseLine(run?.head_branch)
+  const release = findRelease(
+    await github.listTags(),
+    context.tag || undefined,
+    line ?? undefined,
+  )
   if (!release) {
-    return context.tag
-      ? done(`No release tag is named ${context.tag}.`, true)
+    if (context.tag)
+      return done(`No release tag is named ${context.tag}.`, true)
+    return line
+      ? done(`The ${line}.x line has no release tag. No comments.`)
       : done('The repo has no release tag. No comments.')
   }
   if (!release.previous) {
@@ -103,11 +126,20 @@ export async function fixedIn(context: FixedInContext): Promise<Outcome> {
   }
 
   const range = await github.compareCommits(release.previous, release.tag)
-  const inRange = new Set(range.commits)
+  // A backport is a `git cherry-pick -x` of the fix. The commit that `-x`
+  // names is the one that closed the issue, often before the previous
+  // release. The author date of a cherry-pick is the date of that commit.
+  const inRange = new Set([
+    ...range.commits,
+    ...range.picked.map((pick) => pick.sha),
+  ])
+  const since = [range.baseDate, ...range.picked.map((pick) => pick.authorDate)]
+    .sort()
+    .at(0)!
   // A closed issue that changed later comes back from `since` too.
-  const closed = (await github.listClosedIssues(range.baseDate))
+  const closed = (await github.listClosedIssues(since))
     .filter((issue) => issue.stateReason === 'completed')
-    .filter((issue) => issue.closedAt >= range.baseDate)
+    .filter((issue) => issue.closedAt >= since)
     .sort((a, b) => a.number - b.number)
 
   const packageName = config.issue.version
@@ -130,7 +162,10 @@ export async function fixedIn(context: FixedInContext): Promise<Outcome> {
     await github.createComment(
       issue.number,
       onBranch
-        ? renderFixedOnBranch(release.version, repository.default_branch)
+        ? renderFixedOnBranch(
+            release.version,
+            line ? run!.head_branch! : repository.default_branch,
+          )
         : renderFixedIn(release.version, release.tag, packageName),
     )
     results.push(
@@ -142,7 +177,10 @@ export async function fixedIn(context: FixedInContext): Promise<Outcome> {
     [
       `### ${release.tag}`,
       '',
-      `${release.previous}...${release.tag}: ${range.commits.length} commits.`,
+      `${release.previous}...${release.tag}: ${range.commits.length} commits` +
+        (range.picked.length > 0
+          ? `, and -x names ${range.picked.length} source ${range.picked.length === 1 ? 'commit' : 'commits'}.`
+          : '.'),
       results.length > 0
         ? `Fixed issues:\n${results.join('\n')}`
         : 'No issue that this release fixed.',

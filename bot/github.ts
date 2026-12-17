@@ -25,14 +25,31 @@ export type Closer = {
   // The merged PR that closed the issue, or null.
   pull: number | null
   // The commits that can bring the fix to the default branch: the closing
-  // commit, and the merge commit of each merged PR.
+  // commit, and the merge commit and the commits of each merged PR. A
+  // backport names one of them in the line of `git cherry-pick -x`.
   commits: string[]
+}
+
+export type Pick = {
+  // The commit that a `git cherry-pick -x` line names.
+  sha: string
+  // The author date of the cherry-pick, which is that of the named commit.
+  authorDate: string
 }
 
 export type Comparison = {
   commits: string[]
+  // The source commits of each cherry-pick in the range that used `-x`.
+  picked: Pick[]
   // The commit date of the base, as an ISO date.
   baseDate: string
+}
+
+/** Gives each commit that a `git cherry-pick -x` line of a message names. */
+export function cherryPickSources(message: string): string[] {
+  return [
+    ...message.matchAll(/^\(cherry picked from commit ([0-9a-f]{40})\)$/gm),
+  ].map((match) => match[1]!)
 }
 
 export interface GitHub {
@@ -59,6 +76,7 @@ type PullNode = {
   number?: number
   merged?: boolean
   mergeCommit?: { oid: string } | null
+  commits?: { nodes: { commit: { oid: string } }[] }
 }
 
 type CloserNode = PullNode & {
@@ -75,20 +93,26 @@ type CloserData = {
 }
 
 // A merge can close the issue as the PR or as its merge commit. A commit
-// that a person pushed with no PR has no merged PR.
-const CLOSER_QUERY = `query ($owner: String!, $name: String!, $number: Int!) {
+// that a person pushed with no PR has no merged PR. A merge commit keeps the
+// commits of the PR on the default branch, so a backport can pick those.
+const CLOSER_QUERY = `fragment Pull on PullRequest {
+  number
+  merged
+  mergeCommit { oid }
+  commits(first: 100) { nodes { commit { oid } } }
+}
+
+query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
       timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
         nodes {
           ... on ClosedEvent {
             closer {
-              ... on PullRequest { number merged mergeCommit { oid } }
+              ... on PullRequest { ...Pull }
               ... on Commit {
                 oid
-                associatedPullRequests(first: 5) {
-                  nodes { number merged mergeCommit { oid } }
-                }
+                associatedPullRequests(first: 5) { nodes { ...Pull } }
               }
             }
           }
@@ -280,7 +304,10 @@ export function createGitHub(options: GitHubOptions): GitHub {
       )
       const commits = [
         closer.oid,
-        ...merged.map((pull) => pull.mergeCommit?.oid),
+        ...merged.flatMap((pull) => [
+          pull.mergeCommit?.oid,
+          ...(pull.commits?.nodes ?? []).map((node) => node.commit.oid),
+        ]),
       ].filter((oid): oid is string => !!oid)
       return { pull: merged[0]?.number ?? null, commits }
     },
@@ -307,18 +334,28 @@ export function createGitHub(options: GitHubOptions): GitHub {
     async compareCommits(base, head) {
       const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`
       const commits: string[] = []
+      const picked: Pick[] = []
       let baseDate = ''
       for (let page = 1; page <= MAX_PAGES; page++) {
         const data = await call<{
-          commits: { sha: string }[]
+          commits: {
+            sha: string
+            commit: { message: string; author: { date: string } | null }
+          }[]
           base_commit: { commit: { committer: { date: string } | null } }
         }>('GET', `${repo}/compare/${range}?per_page=100&page=${page}`)
         if (!data) break
         baseDate ||= data.base_commit.commit.committer?.date ?? ''
-        commits.push(...data.commits.map((commit) => commit.sha))
+        for (const { sha, commit } of data.commits) {
+          commits.push(sha)
+          const authorDate = commit.author?.date ?? baseDate
+          for (const source of cherryPickSources(commit.message)) {
+            picked.push({ sha: source, authorDate })
+          }
+        }
         if (data.commits.length < 100) break
       }
-      return { commits, baseDate }
+      return { commits, picked, baseDate }
     },
 
     async listClosedIssues(since) {

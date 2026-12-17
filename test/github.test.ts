@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createGitHub } from '../bot/github.ts'
+import { cherryPickSources, createGitHub } from '../bot/github.ts'
 
 function stubGraphQL(body: unknown) {
   const requests: { url: string; body: unknown }[] = []
@@ -63,6 +63,23 @@ describe('findCloser', () => {
     })
   })
 
+  it('reads the commits of the merged PR too', async () => {
+    stubGraphQL(
+      closedBy({
+        number: 8,
+        merged: true,
+        mergeCommit: { oid: 'm8' },
+        commits: {
+          nodes: [{ commit: { oid: 'p1' } }, { commit: { oid: 'p2' } }],
+        },
+      }),
+    )
+    expect(await github.findCloser(7)).toEqual({
+      pull: 8,
+      commits: ['m8', 'p1', 'p2'],
+    })
+  })
+
   it('gives no PR for a close by hand or by a commit with no merged PR', async () => {
     stubGraphQL(closedBy(null))
     expect(await github.findCloser(7)).toEqual({ pull: null, commits: [] })
@@ -88,11 +105,32 @@ function stubRest(pages: unknown[]) {
   return urls
 }
 
+const FIX = 'a'.repeat(40)
+const OTHER_FIX = 'b'.repeat(40)
+
+describe('cherryPickSources', () => {
+  it('reads each line that `git cherry-pick -x` writes', () => {
+    expect(
+      cherryPickSources(
+        `fix: keep the label\n\n(cherry picked from commit ${FIX})\n(cherry picked from commit ${OTHER_FIX})`,
+      ),
+    ).toEqual([FIX, OTHER_FIX])
+    expect(cherryPickSources('fix: keep the label')).toEqual([])
+    expect(cherryPickSources(`see (cherry picked from commit ${FIX})`)).toEqual(
+      [],
+    )
+  })
+})
+
 describe('compareCommits', () => {
   it('encodes a tag with + and @, reads each page, and gives the base date', async () => {
     const page = (count: number, start: number) => ({
       commits: Array.from({ length: count }, (_, i) => ({
         sha: `s${start + i}`,
+        commit: {
+          message: 'fix: keep the label',
+          author: { date: '2026-12-02T10:00:00Z' },
+        },
       })),
       base_commit: { commit: { committer: { date: '2026-12-01T10:00:00Z' } } },
     })
@@ -106,7 +144,39 @@ describe('compareCommits', () => {
     )
     expect(urls).toHaveLength(2)
     expect(range.commits).toHaveLength(102)
+    expect(range.picked).toEqual([])
     expect(range.baseDate).toBe('2026-12-01T10:00:00Z')
+  })
+
+  it('gives the source and the author date of each cherry-pick with -x', async () => {
+    stubRest([
+      {
+        commits: [
+          {
+            sha: 'b1',
+            commit: {
+              message: `fix: keep the label\n\n(cherry picked from commit ${FIX})`,
+              author: { date: '2026-11-02T09:00:00Z' },
+            },
+          },
+          {
+            sha: 'b2',
+            commit: {
+              message: 'release: web@0.1.4',
+              author: { date: '2026-12-03T10:00:00Z' },
+            },
+          },
+        ],
+        base_commit: {
+          commit: { committer: { date: '2026-12-01T10:00:00Z' } },
+        },
+      },
+    ])
+    const range = await github.compareCommits('web@0.1.3', 'web@0.1.4')
+    expect(range.commits).toEqual(['b1', 'b2'])
+    expect(range.picked).toEqual([
+      { sha: FIX, authorDate: '2026-11-02T09:00:00Z' },
+    ])
   })
 })
 

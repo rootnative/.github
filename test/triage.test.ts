@@ -58,7 +58,7 @@ function fakeGitHub(state: State) {
     findCloser: async () => ({ pull: state.fixingPull ?? null, commits: [] }),
     listCommitFiles: async () => [],
     listTags: async () => [],
-    compareCommits: async () => ({ commits: [], baseDate: '' }),
+    compareCommits: async () => ({ commits: [], picked: [], baseDate: '' }),
     listClosedIssues: async () => [],
   }
   return { github, calls, state }

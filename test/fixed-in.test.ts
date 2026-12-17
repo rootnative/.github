@@ -5,12 +5,14 @@ import {
   findRelease,
   fixedIn,
   onlyUnpublished,
+  releaseLine,
   tagVersion,
 } from '../bot/fixed-in.ts'
 import type {
   ClosedIssue,
   Closer,
   GitHub,
+  Pick,
   TicketComment,
 } from '../bot/github.ts'
 
@@ -27,6 +29,7 @@ type State = {
   tags: string[]
   config?: string
   commits: string[]
+  picked?: Pick[]
   issues: ClosedIssue[]
   closers: Record<number, Closer>
   comments?: Record<number, TicketComment[]>
@@ -37,6 +40,7 @@ type State = {
 function fakeGitHub(state: State) {
   const calls: string[] = []
   const reads: string[] = []
+  const sinces: string[] = []
   const bodies: Record<number, string> = {}
   const unused = async () => {
     throw new Error('The fixed-in flow must not call this.')
@@ -80,11 +84,18 @@ function fakeGitHub(state: State) {
     listTags: async () => state.tags,
     async compareCommits(base, head) {
       calls.push(`compare ${base}...${head}`)
-      return { commits: state.commits, baseDate: BASE_DATE }
+      return {
+        commits: state.commits,
+        picked: state.picked ?? [],
+        baseDate: BASE_DATE,
+      }
     },
-    listClosedIssues: async () => state.issues,
+    async listClosedIssues(since) {
+      sinces.push(since)
+      return state.issues
+    },
   }
-  return { github, calls, reads, bodies }
+  return { github, calls, reads, sinces, bodies }
 }
 
 const closedAt = '2026-12-05T00:00:00Z'
@@ -115,6 +126,51 @@ function release(): State {
     },
   }
 }
+
+// A backport release of the 0.1.x line, after main released 0.2.1.
+function backport(): State {
+  return {
+    tags: ['loupe@0.1.3', 'loupe@0.1.4', 'loupe@0.2.0', 'loupe@0.2.1'],
+    commits: ['b1', 'b2'],
+    picked: [{ sha: 'f20', authorDate: '2026-11-02T09:00:00Z' }],
+    issues: [
+      // Closed on main before the previous release of the line.
+      {
+        number: 20,
+        stateReason: 'completed',
+        closedAt: '2026-11-03T00:00:00Z',
+      },
+      // Fixed on main, and not backported.
+      {
+        number: 21,
+        stateReason: 'completed',
+        closedAt: '2026-11-04T00:00:00Z',
+      },
+    ],
+    closers: {
+      20: { pull: 30, commits: ['m30', 'f20'] },
+      21: { pull: 31, commits: ['m31'] },
+    },
+  }
+}
+
+function runOn(branch: string): ReleasePayload {
+  return {
+    workflow_run: { conclusion: 'success', head_branch: branch },
+    repository,
+  }
+}
+
+describe('releaseLine', () => {
+  it('reads the line of a release branch only', () => {
+    expect(releaseLine('release/0.1.x')).toBe('0.1')
+    expect(releaseLine('release/12.30.x')).toBe('12.30')
+    expect(releaseLine('main')).toBeNull()
+    expect(releaseLine('release/0.1')).toBeNull()
+    expect(releaseLine(null)).toBeNull()
+    expect(releaseLine(undefined)).toBeNull()
+  })
+})
 
 describe('tagVersion', () => {
   it('reads the version after the last @', () => {
@@ -147,6 +203,16 @@ describe('findRelease', () => {
     })
     expect(findRelease(tags, 'loupe@0.0.0-alpha.11')).toBeNull()
     expect(findRelease(tags, 'v1.0.0')).toBeNull()
+  })
+
+  it('takes the highest version of a line', () => {
+    const lines = ['web@0.1.3', 'web@0.1.4', 'web@0.10.0', 'web@0.2.1']
+    expect(findRelease(lines, undefined, '0.1')).toEqual({
+      tag: 'web@0.1.4',
+      version: '0.1.4',
+      previous: 'web@0.1.3',
+    })
+    expect(findRelease(lines, undefined, '0.3')).toBeNull()
   })
 })
 
@@ -233,6 +299,52 @@ describe('fixedIn', () => {
     await fixedIn({ payload: released, github, ...app })
     expect(reads).toEqual([])
     expect(bodies[12]).toContain('ships in the release `loupe@0.0.10`.')
+  })
+
+  it('comments on an issue that a backport with -x fixed', async () => {
+    const { github, calls, sinces, bodies } = fakeGitHub(backport())
+    const outcome = await fixedIn({
+      payload: runOn('release/0.1.x'),
+      github,
+      ...app,
+    })
+    expect(calls).toEqual(['compare loupe@0.1.3...loupe@0.1.4', 'comment #20'])
+    // The author date of the cherry-pick, not the date of the previous tag.
+    expect(sinces).toEqual(['2026-11-02T09:00:00Z'])
+    expect(bodies[20]).toContain('ships in the release `loupe@0.1.4`.')
+    expect(outcome.summary).toContain(
+      'loupe@0.1.3...loupe@0.1.4: 2 commits, and -x names 1 source commit.',
+    )
+  })
+
+  it('takes the highest version for a release run on main', async () => {
+    const state = backport()
+    state.picked = []
+    const { github, calls, sinces } = fakeGitHub(state)
+    await fixedIn({ payload: runOn('main'), github, ...app })
+    expect(calls[0]).toBe('compare loupe@0.2.0...loupe@0.2.1')
+    expect(sinces).toEqual([BASE_DATE])
+  })
+
+  it('names the release branch for a backport that changes only unpublished files', async () => {
+    const state = backport()
+    state.pullFiles = { 30: ['example/app.json'] }
+    const { github, bodies } = fakeGitHub(state)
+    await fixedIn({ payload: runOn('release/0.1.x'), github, ...app })
+    expect(bodies[20]).toContain(
+      'The fix for this issue is on the `release/0.1.x` branch.',
+    )
+  })
+
+  it('comments on nothing for a line with no release tag', async () => {
+    const { github, calls } = fakeGitHub(backport())
+    expect(
+      await fixedIn({ payload: runOn('release/0.3.x'), github, ...app }),
+    ).toEqual({
+      summary: 'The 0.3.x line has no release tag. No comments.',
+      failed: false,
+    })
+    expect(calls).toEqual([])
   })
 
   it('takes the tag of a run by hand', async () => {

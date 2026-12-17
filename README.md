@@ -170,15 +170,23 @@ caller is on the default branch.
 
 The bot reads a release tag as a name, an `@`, and a version, such as
 `loupe@0.0.1` or `core+cli@0.0.7`. A tag with no `@`, such as `v0.0.7`, is not
-a release. The release is the tag of the run by hand, or else the highest
-version. The previous release is the next lower version. A first release gets
-no comment. Run it by hand with `dry-run` to see the issues first.
+a release. The release is the tag of the run by hand. A release run on a
+release branch, such as `release/0.1.x`, takes the highest version of that
+line. Else the release is the highest version. The previous release is the
+next lower version. A first release gets no comment. Run it by hand with
+`dry-run` to see the issues first.
+
+A backport on a release branch is a cherry-pick of the fix on the default
+branch. Cherry-pick with `-x`: the closing commit, or the merge commit or a
+commit of the PR that closed the issue. The line that `-x` writes names that
+commit, so the bot finds the issue, also when the issue closed before the
+previous release. A cherry-pick with no `-x` gets no comment.
 
 The comment names the package and the version of `issue.version`, such as
 `@rootnative/components@0.1.1`, or else the release tag. A fix that changes
 only the files of `issue.unpublished`, such as the example app, doesn't come
-with a package update. Its comment names the default branch in place of a
-package. The bot reads the files of the merged PR that closed the issue, or
+with a package update. Its comment names the default branch, or the release
+branch of a backport, in place of a package. The bot reads the files of the merged PR that closed the issue, or
 else the files of the closing commit.
 
 This is a workflow of its own, not a part of `triage.yml`, because the Actions
