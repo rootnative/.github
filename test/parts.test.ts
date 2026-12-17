@@ -101,6 +101,9 @@ describe('loadConfig', () => {
     expect(() => loadConfig('{"pr": {"workflows": {}}}')).toThrow(
       'must be true or false',
     )
+    expect(() =>
+      loadConfig('{"issue": {"unpublished": "example/**"}}'),
+    ).toThrow('"issue.unpublished" must be a list')
     expect(() => loadConfig('{')).toThrow("isn't valid JSON")
   })
 })

@@ -33,12 +33,23 @@ export function renderFixedIn(
   tag: string,
   packageName?: string,
 ): string {
+  // The version stays in the code span. After a bare version, the full stop
+  // looks like a part of the number.
   const release = packageName
-    ? `\`${packageName}\` ${version}`
+    ? `\`${packageName}@${version}\``
     : `the release \`${tag}\``
   return [
     fixedInMarker(version),
     `The fix for this issue ships in ${release}. Update to that version, and comment here if you still see the bug.`,
+  ].join('\n')
+}
+
+// For a fix that changes only files that no package publishes, such as the
+// example app. A package update doesn't bring that fix.
+export function renderFixedOnBranch(version: string, branch: string): string {
+  return [
+    fixedInMarker(version),
+    `The fix for this issue is on the \`${branch}\` branch. It doesn't change a published package, so you don't need to update a package. Comment here if you still see the bug.`,
   ].join('\n')
 }
 

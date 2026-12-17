@@ -110,6 +110,24 @@ describe('compareCommits', () => {
   })
 })
 
+describe('listCommitFiles', () => {
+  it('reads the files of each page', async () => {
+    const page = (count: number, start: number) => ({
+      files: Array.from({ length: count }, (_, i) => ({
+        filename: `example/f${start + i}.ts`,
+      })),
+    })
+    const urls = stubRest([page(100, 0), page(1, 100)])
+    const files = await github.listCommitFiles('10b05a3')
+    expect(urls[0]).toBe(
+      'https://api.github.com/repos/rootnative/ui/commits/10b05a3?per_page=100&page=1',
+    )
+    expect(urls).toHaveLength(2)
+    expect(files).toHaveLength(101)
+    expect(files[100]).toBe('example/f100.ts')
+  })
+})
+
 describe('listClosedIssues', () => {
   it('leaves out the PRs', async () => {
     const urls = stubRest([

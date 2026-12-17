@@ -174,6 +174,13 @@ a release. The release is the tag of the run by hand, or else the highest
 version. The previous release is the next lower version. A first release gets
 no comment. Run it by hand with `dry-run` to see the issues first.
 
+The comment names the package and the version of `issue.version`, such as
+`@rootnative/components@0.1.1`, or else the release tag. A fix that changes
+only the files of `issue.unpublished`, such as the example app, doesn't come
+with a package update. Its comment names the default branch in place of a
+package. The bot reads the files of the merged PR that closed the issue, or
+else the files of the closing commit.
+
 This is a workflow of its own, not a part of `triage.yml`, because the Actions
 policy of the org allows only `issues` and `pull_request_target` for
 `triage.yml`.
@@ -230,6 +237,7 @@ names:
 | `issue.labels` | `Platform`: iOS → `ios`, Android → `android`, Web → `web` | Field label → dropdown option → label. |
 | `issue.thanks` | `true` | The thanks comment after a merged PR closes an issue. |
 | `issue.fixedIn` | `true` | The comment on each fixed issue after a release. |
+| `issue.unpublished` | `example/**`, `examples/**`, `docs/**`, `e2e/**`, `.github/**` | The path globs of the files that no package publishes. A fix that changes only such files gets a fixed-in comment with the branch, not a package. |
 | `pr.title` | types `feat`, `fix`, `docs`, `chore`, `test`, `release`, `refactor`, `perf`, `ci`, `build`, `revert` | The allowed title types. |
 | `pr.workflows` | `true` | The workflow rules. |
 | `pr.privateFiles` | `**/CLAUDE.md`, `**/.claude/**`, `**/RELEASING.md` | The path globs that a PR can't add or change. |

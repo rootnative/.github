@@ -47,6 +47,8 @@ export interface GitHub {
   addLabels(number: number, labels: string[]): Promise<void>
   removeLabel(number: number, label: string): Promise<void>
   findCloser(number: number): Promise<Closer>
+  // The paths of the files that the commit changes.
+  listCommitFiles(sha: string): Promise<string[]>
   listTags(): Promise<string[]>
   compareCommits(base: string, head: string): Promise<Comparison>
   // The issues, not the PRs, that are closed and changed since the date.
@@ -281,6 +283,20 @@ export function createGitHub(options: GitHubOptions): GitHub {
         ...merged.map((pull) => pull.mergeCommit?.oid),
       ].filter((oid): oid is string => !!oid)
       return { pull: merged[0]?.number ?? null, commits }
+    },
+
+    async listCommitFiles(sha) {
+      const files: string[] = []
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const data = await call<{ files?: { filename: string }[] }>(
+          'GET',
+          `${repo}/commits/${encodeURIComponent(sha)}?per_page=100&page=${page}`,
+        )
+        const batch = data?.files ?? []
+        files.push(...batch.map((file) => file.filename))
+        if (batch.length < 100) break
+      }
+      return files
     },
 
     async listTags() {

@@ -1,6 +1,7 @@
-import { fixedInMarker, renderFixedIn } from './comment.ts'
+import { fixedInMarker, renderFixedIn, renderFixedOnBranch } from './comment.ts'
 import { CONFIG_PATH, loadConfig } from './config.ts'
-import type { GitHub } from './github.ts'
+import type { Closer, GitHub } from './github.ts'
+import { matchesGlob } from './glob.ts'
 import { compareVersions, parseVersion } from './semver.ts'
 import type { AppIdentity, Outcome } from './triage.ts'
 import { isOwn } from './triage.ts'
@@ -52,6 +53,30 @@ export function findRelease(tags: string[], wanted?: string): Release | null {
   return { ...release, previous: releases[index + 1]?.tag ?? null }
 }
 
+/** Tells if each file matches a glob. An empty list gives false. */
+export function onlyUnpublished(
+  files: readonly string[],
+  globs: readonly string[],
+): boolean {
+  return (
+    files.length > 0 &&
+    files.every((file) => globs.some((glob) => matchesGlob(file, glob)))
+  )
+}
+
+// A commit closer with no merged PR gives only its own commit, so a fix in
+// more commits shows only the files of the last one.
+async function fixFiles(github: GitHub, closer: Closer): Promise<string[]> {
+  if (closer.pull !== null) {
+    const files = await github.listPullFiles(closer.pull)
+    return files.map((file) => file.filename)
+  }
+  const lists = await Promise.all(
+    closer.commits.map((sha) => github.listCommitFiles(sha)),
+  )
+  return lists.flat()
+}
+
 export async function fixedIn(context: FixedInContext): Promise<Outcome> {
   const { github, payload } = context
   const done = (summary: string, failed = false) => ({ summary, failed })
@@ -88,6 +113,7 @@ export async function fixedIn(context: FixedInContext): Promise<Outcome> {
   const packageName = config.issue.version
     ? config.issue.version.package
     : undefined
+  const unpublished = config.issue.unpublished || []
   const marker = fixedInMarker(release.version)
   const results: string[] = []
   for (const issue of closed) {
@@ -98,11 +124,18 @@ export async function fixedIn(context: FixedInContext): Promise<Outcome> {
       results.push(`- #${issue.number}: has the comment already.`)
       continue
     }
+    const onBranch =
+      unpublished.length > 0 &&
+      onlyUnpublished(await fixFiles(github, closer), unpublished)
     await github.createComment(
       issue.number,
-      renderFixedIn(release.version, release.tag, packageName),
+      onBranch
+        ? renderFixedOnBranch(release.version, repository.default_branch)
+        : renderFixedIn(release.version, release.tag, packageName),
     )
-    results.push(`- #${issue.number}: comment.`)
+    results.push(
+      `- #${issue.number}: ${onBranch ? 'comment, no package change' : 'comment'}.`,
+    )
   }
 
   return done(

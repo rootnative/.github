@@ -21,6 +21,11 @@ export type IssueConfig = {
   thanks: boolean
   // The comment on each fixed issue when a release run ends.
   fixedIn: boolean
+  // Path globs of the files that no package publishes. A fix that changes
+  // only such files gets a fixed-in comment with no package update. A path
+  // that is not in the list counts as published, so a missing glob only
+  // gives the package text.
+  unpublished: string[] | false
 }
 
 export type PullConfig = {
@@ -63,6 +68,13 @@ export const DEFAULT_CONFIG: Config = {
     },
     thanks: true,
     fixedIn: true,
+    unpublished: [
+      'example/**',
+      'examples/**',
+      'docs/**',
+      'e2e/**',
+      '.github/**',
+    ],
   },
   pr: {
     title: {

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { fixedInMarker } from '../bot/comment.ts'
 import type { ReleasePayload } from '../bot/fixed-in.ts'
-import { findRelease, fixedIn, tagVersion } from '../bot/fixed-in.ts'
+import {
+  findRelease,
+  fixedIn,
+  onlyUnpublished,
+  tagVersion,
+} from '../bot/fixed-in.ts'
 import type {
   ClosedIssue,
   Closer,
@@ -25,10 +30,13 @@ type State = {
   issues: ClosedIssue[]
   closers: Record<number, Closer>
   comments?: Record<number, TicketComment[]>
+  pullFiles?: Record<number, string[]>
+  commitFiles?: Record<string, string[]>
 }
 
 function fakeGitHub(state: State) {
   const calls: string[] = []
+  const reads: string[] = []
   const bodies: Record<number, string> = {}
   const unused = async () => {
     throw new Error('The fixed-in flow must not call this.')
@@ -39,7 +47,13 @@ function fakeGitHub(state: State) {
       ref === 'main' && path === '.github/bot.json'
         ? (state.config ?? null)
         : null,
-    listPullFiles: unused,
+    async listPullFiles(number) {
+      reads.push(`files #${number}`)
+      return (state.pullFiles?.[number] ?? []).map((filename) => ({
+        filename,
+        status: 'modified',
+      }))
+    },
     listComments: async (number) => state.comments?.[number] ?? [],
     async createComment(number, body) {
       calls.push(`comment #${number}`)
@@ -59,6 +73,10 @@ function fakeGitHub(state: State) {
     removeLabel: unused,
     findCloser: async (number) =>
       state.closers[number] ?? { pull: null, commits: [] },
+    async listCommitFiles(sha) {
+      reads.push(`files ${sha}`)
+      return state.commitFiles?.[sha] ?? []
+    },
     listTags: async () => state.tags,
     async compareCommits(base, head) {
       calls.push(`compare ${base}...${head}`)
@@ -66,7 +84,7 @@ function fakeGitHub(state: State) {
     },
     listClosedIssues: async () => state.issues,
   }
-  return { github, calls, bodies }
+  return { github, calls, reads, bodies }
 }
 
 const closedAt = '2026-12-05T00:00:00Z'
@@ -132,6 +150,24 @@ describe('findRelease', () => {
   })
 })
 
+describe('onlyUnpublished', () => {
+  const globs = ['example/**', 'docs/**']
+
+  it('is true when each file matches a glob', () => {
+    expect(
+      onlyUnpublished(['example/app.json', 'docs/src/rtl.mdx'], globs),
+    ).toBe(true)
+  })
+
+  it('is false for a published file, or for no files', () => {
+    expect(
+      onlyUnpublished(['example/app.json', 'packages/core/index.ts'], globs),
+    ).toBe(false)
+    expect(onlyUnpublished(['packages/example/index.ts'], globs)).toBe(false)
+    expect(onlyUnpublished([], globs)).toBe(false)
+  })
+})
+
 describe('fixedIn', () => {
   it('comments one time on each issue that the release fixed', async () => {
     const state = release()
@@ -164,7 +200,39 @@ describe('fixedIn', () => {
     })
     const { github, bodies } = fakeGitHub(state)
     await fixedIn({ payload: released, github, ...app })
-    expect(bodies[7]).toContain('ships in `@rootnative/loupe` 0.0.10.')
+    expect(bodies[7]).toContain('ships in `@rootnative/loupe@0.0.10`.')
+  })
+
+  it('names the branch, not a package, for a fix that changes only unpublished files', async () => {
+    const state = release()
+    state.config = JSON.stringify({
+      issue: { version: { package: '@rootnative/loupe' } },
+    })
+    state.pullFiles = { 8: ['packages/core/src/index.ts', 'example/app.json'] }
+    state.commitFiles = {
+      a2: ['example/app.json', 'example/app/_layout.tsx'],
+    }
+    const { github, reads, bodies } = fakeGitHub(state)
+
+    const outcome = await fixedIn({ payload: released, github, ...app })
+    expect(reads).toEqual(['files #8', 'files a2'])
+    expect(bodies[7]).toContain('ships in `@rootnative/loupe@0.0.10`.')
+    expect(bodies[12]).toBe(
+      `${fixedInMarker('0.0.10')}\nThe fix for this issue is on the \`main\` branch. It doesn't change a published package, so you don't need to update a package. Comment here if you still see the bug.`,
+    )
+    expect(outcome.summary).toContain(
+      '- #7: comment.\n- #12: comment, no package change.',
+    )
+  })
+
+  it('names the package with the unpublished list off', async () => {
+    const state = release()
+    state.config = JSON.stringify({ issue: { unpublished: false } })
+    state.commitFiles = { a2: ['example/app.json'] }
+    const { github, reads, bodies } = fakeGitHub(state)
+    await fixedIn({ payload: released, github, ...app })
+    expect(reads).toEqual([])
+    expect(bodies[12]).toContain('ships in the release `loupe@0.0.10`.')
   })
 
   it('takes the tag of a run by hand', async () => {
